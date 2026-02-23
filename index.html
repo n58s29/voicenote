@@ -1,0 +1,1003 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0a0a0f">
+<title>VoiceNote</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0a0f;
+    --surface: #111118;
+    --surface2: #1a1a24;
+    --border: #2a2a3a;
+    --accent: #e8ff57;
+    --accent-dim: rgba(232,255,87,0.12);
+    --accent-glow: rgba(232,255,87,0.3);
+    --red: #ff4d6d;
+    --red-dim: rgba(255,77,109,0.15);
+    --text: #f0f0f8;
+    --text-muted: #6b6b88;
+    --radius: 16px;
+    --radius-sm: 8px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── NOISE OVERLAY ── */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+    background-size: 200px 200px;
+    pointer-events: none;
+    z-index: 9999;
+  }
+
+  /* ── HEADER ── */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 20px 20px 0;
+  }
+
+  .logo {
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+  }
+  .logo span { color: var(--accent); }
+
+  .icon-btn {
+    width: 40px; height: 40px;
+    border-radius: 50%;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    font-size: 18px;
+    transition: all .2s;
+  }
+  .icon-btn:active { transform: scale(0.92); background: var(--border); }
+
+  /* ── TABS ── */
+  .tabs {
+    display: flex;
+    margin: 20px 20px 0;
+    background: var(--surface2);
+    border-radius: var(--radius-sm);
+    padding: 4px;
+  }
+  .tab {
+    flex: 1; text-align: center;
+    padding: 10px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: .5px;
+    cursor: pointer;
+    transition: all .2s;
+    color: var(--text-muted);
+  }
+  .tab.active {
+    background: var(--accent);
+    color: #0a0a0f;
+  }
+
+  /* ── PAGES ── */
+  .page { display: none; padding: 20px; }
+  .page.active { display: block; }
+
+  /* ── RECORD ZONE ── */
+  .record-zone {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 24px;
+    padding: 32px 0 24px;
+  }
+
+  .record-btn-wrap {
+    position: relative;
+    width: 120px; height: 120px;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  .pulse-ring {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    border: 2px solid var(--red);
+    opacity: 0;
+    animation: none;
+  }
+
+  @keyframes pulse {
+    0% { transform: scale(1); opacity: 0.6; }
+    100% { transform: scale(1.6); opacity: 0; }
+  }
+
+  .recording .pulse-ring { animation: pulse 1.2s ease-out infinite; }
+  .recording .pulse-ring:nth-child(2) { animation-delay: 0.4s; }
+  .recording .pulse-ring:nth-child(3) { animation-delay: 0.8s; }
+
+  .record-btn {
+    width: 96px; height: 96px;
+    border-radius: 50%;
+    background: var(--surface2);
+    border: 2px solid var(--border);
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    transition: all .25s cubic-bezier(0.34, 1.56, 0.64, 1);
+    position: relative;
+    z-index: 1;
+  }
+  .record-btn:active { transform: scale(0.92); }
+  .record-btn.recording {
+    background: var(--red-dim);
+    border-color: var(--red);
+    box-shadow: 0 0 40px rgba(255,77,109,0.4);
+  }
+
+  .mic-icon {
+    font-size: 36px;
+    transition: all .2s;
+  }
+
+  .record-label {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    transition: color .2s;
+  }
+  .recording ~ .record-label { color: var(--red); }
+
+  /* Timer */
+  .timer {
+    font-family: 'Space Mono', monospace;
+    font-size: 32px;
+    color: var(--text);
+    letter-spacing: 2px;
+    min-height: 40px;
+  }
+  .timer.active { color: var(--accent); }
+
+  /* Waveform */
+  .waveform {
+    width: 100%;
+    height: 48px;
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    justify-content: center;
+    opacity: 0;
+    transition: opacity .3s;
+  }
+  .waveform.active { opacity: 1; }
+  .wave-bar {
+    width: 3px;
+    background: var(--accent);
+    border-radius: 2px;
+    animation: wave 0.8s ease-in-out infinite alternate;
+    height: 4px;
+  }
+  @keyframes wave {
+    to { height: var(--h, 24px); }
+  }
+
+  /* ── FORM ZONE ── */
+  .form-zone { display: flex; flex-direction: column; gap: 14px; }
+
+  label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    display: block;
+    margin-bottom: 6px;
+  }
+
+  textarea {
+    width: 100%;
+    min-height: 120px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    font-size: 15px;
+    line-height: 1.6;
+    padding: 14px;
+    resize: vertical;
+    transition: border-color .2s;
+  }
+  textarea:focus { outline: none; border-color: var(--accent); }
+  textarea::placeholder { color: var(--text-muted); }
+
+  /* Labels chips */
+  .label-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .chip {
+    padding: 6px 14px;
+    border-radius: 100px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .5px;
+    background: var(--surface2);
+    border: 1.5px solid var(--border);
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: all .18s;
+  }
+  .chip.selected {
+    background: var(--accent-dim);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .chip.add-chip {
+    border-style: dashed;
+  }
+
+  /* Status bar */
+  .status-bar {
+    font-size: 12px;
+    color: var(--text-muted);
+    font-family: 'Space Mono', monospace;
+    text-align: center;
+    padding: 8px;
+    min-height: 36px;
+    transition: all .3s;
+  }
+  .status-bar.loading { color: var(--accent); }
+  .status-bar.error { color: var(--red); }
+  .status-bar.success { color: #4fffb0; }
+
+  /* Boutons */
+  .btn {
+    width: 100%;
+    padding: 16px;
+    border-radius: var(--radius-sm);
+    font-family: 'Syne', sans-serif;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    cursor: pointer;
+    border: none;
+    transition: all .2s;
+  }
+  .btn:active { transform: scale(0.98); }
+
+  .btn-primary {
+    background: var(--accent);
+    color: #0a0a0f;
+  }
+  .btn-primary:hover { box-shadow: 0 0 24px var(--accent-glow); }
+  .btn-primary:disabled {
+    opacity: 0.3;
+    cursor: not-allowed;
+    box-shadow: none;
+  }
+
+  .btn-secondary {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+  }
+
+  /* ── HISTORY ── */
+  .history-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+  }
+  .history-header h2 {
+    font-size: 18px;
+    font-weight: 800;
+  }
+  .count-badge {
+    background: var(--accent-dim);
+    color: var(--accent);
+    border: 1px solid var(--accent);
+    border-radius: 100px;
+    padding: 2px 10px;
+    font-size: 11px;
+    font-weight: 700;
+    font-family: 'Space Mono', monospace;
+  }
+
+  .history-filter {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+  }
+  .filter-chip {
+    padding: 4px 10px;
+    border-radius: 100px;
+    font-size: 11px;
+    font-weight: 700;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: all .18s;
+  }
+  .filter-chip.active {
+    background: var(--accent-dim);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .history-list { display: flex; flex-direction: column; gap: 12px; }
+
+  .note-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    transition: border-color .2s;
+    position: relative;
+    overflow: hidden;
+  }
+  .note-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0;
+    width: 3px; height: 100%;
+    background: var(--accent);
+    border-radius: 2px 0 0 2px;
+  }
+
+  .note-card-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .note-chip {
+    padding: 2px 8px;
+    border-radius: 100px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .5px;
+    background: var(--accent-dim);
+    color: var(--accent);
+    border: 1px solid var(--accent);
+  }
+  .note-date {
+    font-size: 10px;
+    color: var(--text-muted);
+    font-family: 'Space Mono', monospace;
+    margin-left: auto;
+  }
+  .note-text {
+    font-size: 14px;
+    line-height: 1.6;
+    color: var(--text);
+    margin-bottom: 12px;
+  }
+  .note-actions {
+    display: flex;
+    gap: 8px;
+  }
+  .note-btn {
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 700;
+    font-family: 'Syne', sans-serif;
+    cursor: pointer;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-muted);
+    transition: all .15s;
+  }
+  .note-btn:hover { color: var(--text); border-color: var(--text-muted); }
+  .note-btn.danger:hover { color: var(--red); border-color: var(--red); }
+
+  .empty-state {
+    text-align: center;
+    padding: 60px 20px;
+    color: var(--text-muted);
+  }
+  .empty-state .emoji { font-size: 48px; margin-bottom: 16px; }
+  .empty-state p { font-size: 14px; }
+
+  /* ── SETTINGS PANEL ── */
+  .overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.7);
+    z-index: 100;
+    display: none;
+    align-items: flex-end;
+  }
+  .overlay.open { display: flex; }
+
+  .settings-panel {
+    width: 100%;
+    max-height: 88vh;
+    background: var(--surface);
+    border-radius: var(--radius) var(--radius) 0 0;
+    padding: 24px 20px 40px;
+    overflow-y: auto;
+    transform: translateY(100%);
+    transition: transform .3s cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  .overlay.open .settings-panel { transform: translateY(0); }
+
+  .settings-panel h2 {
+    font-size: 20px;
+    font-weight: 800;
+    margin-bottom: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .settings-group { margin-bottom: 24px; }
+  .settings-group h3 {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 14px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  input[type="text"], input[type="email"], input[type="password"], input[type="url"] {
+    width: 100%;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    font-size: 12px;
+    padding: 12px 14px;
+    transition: border-color .2s;
+  }
+  input:focus { outline: none; border-color: var(--accent); }
+  input::placeholder { color: var(--text-muted); }
+
+  .field { margin-bottom: 12px; }
+
+  .help-text {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-top: 4px;
+    font-family: 'Space Mono', monospace;
+    line-height: 1.5;
+  }
+
+  .drag-handle {
+    width: 40px; height: 4px;
+    background: var(--border);
+    border-radius: 2px;
+    margin: 0 auto 20px;
+  }
+
+  /* Spinner */
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .spinner {
+    width: 20px; height: 20px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin .7s linear infinite;
+    display: inline-block;
+    vertical-align: middle;
+    margin-right: 8px;
+  }
+
+  /* Sent badge on card */
+  .sent-dot {
+    width: 7px; height: 7px;
+    background: #4fffb0;
+    border-radius: 50%;
+    display: inline-block;
+    margin-right: 4px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">Voice<span>Note</span></div>
+  <div class="icon-btn" onclick="openSettings()">⚙️</div>
+</header>
+
+<div class="tabs">
+  <div class="tab active" onclick="switchTab('record')">🎙 Enregistrer</div>
+  <div class="tab" onclick="switchTab('history')">📋 Historique</div>
+</div>
+
+<!-- PAGE RECORD -->
+<div class="page active" id="page-record">
+
+  <div class="record-zone">
+    <div class="record-btn-wrap" id="recordWrap">
+      <div class="pulse-ring"></div>
+      <div class="pulse-ring"></div>
+      <div class="pulse-ring"></div>
+      <div class="record-btn" id="recordBtn" onclick="toggleRecord()">
+        <span class="mic-icon" id="micIcon">🎙</span>
+      </div>
+    </div>
+    <div class="record-label" id="recordLabel">Appuyer pour enregistrer</div>
+    <div class="timer" id="timer">00:00</div>
+    <div class="waveform" id="waveform">
+      <!-- bars injected by JS -->
+    </div>
+  </div>
+
+  <div class="form-zone">
+    <div>
+      <label>Transcription</label>
+      <textarea id="transcription" placeholder="La transcription apparaîtra ici après l'enregistrement…"></textarea>
+    </div>
+
+    <div>
+      <label>Label</label>
+      <div class="label-chips" id="labelChips">
+        <!-- injected by JS -->
+      </div>
+    </div>
+
+    <div class="status-bar" id="statusBar">–</div>
+
+    <button class="btn btn-primary" id="sendBtn" onclick="sendMail()" disabled>
+      ✉️ &nbsp;Envoyer par mail
+    </button>
+    <button class="btn btn-secondary" onclick="clearForm()" style="margin-top:4px">
+      🗑 &nbsp;Effacer
+    </button>
+  </div>
+</div>
+
+<!-- PAGE HISTORY -->
+<div class="page" id="page-history">
+  <div class="history-header">
+    <h2>Historique</h2>
+    <span class="count-badge" id="countBadge">0</span>
+  </div>
+  <div class="history-filter" id="historyFilter"></div>
+  <div class="history-list" id="historyList"></div>
+</div>
+
+<!-- SETTINGS OVERLAY -->
+<div class="overlay" id="overlay" onclick="overlayClick(event)">
+  <div class="settings-panel" id="settingsPanel">
+    <div class="drag-handle"></div>
+    <h2>Réglages <span class="icon-btn" onclick="closeSettings()" style="font-size:14px">✕</span></h2>
+
+    <div class="settings-group">
+      <h3>🔊 API Transcription</h3>
+      <div class="field">
+        <label>URL de l'API</label>
+        <input type="url" id="s-transcription-url" placeholder="https://mon-api.sncf.fr/transcribe">
+        <p class="help-text">POST multipart/form-data avec field "audio". Retourne JSON {"text":"…"}</p>
+      </div>
+      <div class="field">
+        <label>Clé API (optionnel)</label>
+        <input type="password" id="s-transcription-key" placeholder="Bearer token ou clé">
+      </div>
+    </div>
+
+    <div class="settings-group">
+      <h3>✉️ Envoi Email (SendGrid)</h3>
+      <div class="field">
+        <label>Clé API SendGrid</label>
+        <input type="password" id="s-sg-key" placeholder="SG.xxxxxxxxxxxx">
+      </div>
+      <div class="field">
+        <label>Expéditeur (From)</label>
+        <input type="email" id="s-sg-from" placeholder="voicenote@mon-domaine.fr">
+      </div>
+      <div class="field">
+        <label>Destinataire (To)</label>
+        <input type="email" id="s-sg-to" placeholder="mat@sncf.fr">
+      </div>
+    </div>
+
+    <div class="settings-group">
+      <h3>🏷 Labels personnalisés</h3>
+      <div class="field">
+        <label>Labels (séparés par des virgules)</label>
+        <input type="text" id="s-labels" placeholder="Idée, Action, Projet, Urgent, Personnel">
+      </div>
+    </div>
+
+    <button class="btn btn-primary" onclick="saveSettings()">💾 &nbsp;Sauvegarder</button>
+  </div>
+</div>
+
+<script>
+// ── STATE ──
+let isRecording = false;
+let mediaRecorder = null;
+let audioChunks = [];
+let timerInterval = null;
+let timerSeconds = 0;
+let selectedLabel = null;
+let history = JSON.parse(localStorage.getItem('vn_history') || '[]');
+let settings = JSON.parse(localStorage.getItem('vn_settings') || '{}');
+let activeFilter = 'all';
+
+const DEFAULT_LABELS = ['💡 Idée', '✅ Action', '📁 Projet', '🔥 Urgent', '🏃 Running', '💼 SNCF'];
+
+// ── INIT ──
+function init() {
+  renderLabelChips();
+  renderHistory();
+  loadSettingsForm();
+  renderWaveBars();
+}
+
+function renderWaveBars() {
+  const wf = document.getElementById('waveform');
+  wf.innerHTML = '';
+  for (let i = 0; i < 28; i++) {
+    const b = document.createElement('div');
+    b.className = 'wave-bar';
+    const delay = (Math.random() * 0.8).toFixed(2);
+    const h = (8 + Math.random() * 36).toFixed(0) + 'px';
+    b.style.cssText = `animation-delay:${delay}s; --h:${h};`;
+    wf.appendChild(b);
+  }
+}
+
+// ── TABS ──
+function switchTab(t) {
+  document.querySelectorAll('.tab').forEach((el,i) => el.classList.toggle('active', (i===0&&t==='record')||(i===1&&t==='history')));
+  document.querySelectorAll('.page').forEach(el => el.classList.remove('active'));
+  document.getElementById('page-'+t).classList.add('active');
+  if (t === 'history') renderHistory();
+}
+
+// ── RECORDING ──
+async function toggleRecord() {
+  if (!isRecording) await startRecord();
+  else stopRecord();
+}
+
+async function startRecord() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    audioChunks = [];
+    mediaRecorder = new MediaRecorder(stream, { mimeType: getSupportedMimeType() });
+    mediaRecorder.ondataavailable = e => { if (e.data.size > 0) audioChunks.push(e.data); };
+    mediaRecorder.onstop = () => { stream.getTracks().forEach(t => t.stop()); processAudio(); };
+    mediaRecorder.start(200);
+    isRecording = true;
+    updateRecordUI(true);
+    startTimer();
+  } catch(e) {
+    setStatus('error', '⚠️ Accès micro refusé — vérifier les permissions');
+  }
+}
+
+function stopRecord() {
+  if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
+  isRecording = false;
+  updateRecordUI(false);
+  stopTimer();
+}
+
+function getSupportedMimeType() {
+  const types = ['audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus','audio/mp4'];
+  return types.find(t => MediaRecorder.isTypeSupported(t)) || '';
+}
+
+function updateRecordUI(rec) {
+  const btn = document.getElementById('recordBtn');
+  const wrap = document.getElementById('recordWrap');
+  const icon = document.getElementById('micIcon');
+  const lbl = document.getElementById('recordLabel');
+  const wf = document.getElementById('waveform');
+  btn.classList.toggle('recording', rec);
+  wrap.classList.toggle('recording', rec);
+  icon.textContent = rec ? '⏹' : '🎙';
+  lbl.textContent = rec ? 'Enregistrement en cours…' : 'Appuyer pour enregistrer';
+  wf.classList.toggle('active', rec);
+}
+
+// Timer
+function startTimer() {
+  timerSeconds = 0;
+  updateTimerDisplay();
+  timerInterval = setInterval(() => { timerSeconds++; updateTimerDisplay(); }, 1000);
+  document.getElementById('timer').classList.add('active');
+}
+function stopTimer() {
+  clearInterval(timerInterval);
+  document.getElementById('timer').classList.remove('active');
+}
+function updateTimerDisplay() {
+  const m = String(Math.floor(timerSeconds/60)).padStart(2,'0');
+  const s = String(timerSeconds%60).padStart(2,'0');
+  document.getElementById('timer').textContent = `${m}:${s}`;
+}
+
+// ── TRANSCRIPTION ──
+async function processAudio() {
+  const blob = new Blob(audioChunks, { type: getSupportedMimeType() || 'audio/webm' });
+  const url = settings.transcriptionUrl?.trim();
+
+  if (!url) {
+    // Fallback: Web Speech API hint
+    setStatus('error', '⚠️ URL de transcription non configurée — édite le texte manuellement');
+    document.getElementById('transcription').value = '';
+    document.getElementById('sendBtn').disabled = false;
+    return;
+  }
+
+  setStatus('loading', '<span class="spinner"></span>Transcription en cours…');
+
+  try {
+    const formData = new FormData();
+    formData.append('audio', blob, 'record.webm');
+
+    const headers = {};
+    if (settings.transcriptionKey) headers['Authorization'] = `Bearer ${settings.transcriptionKey}`;
+
+    const res = await fetch(url, { method: 'POST', headers, body: formData });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    const text = data.text || data.transcription || data.result || JSON.stringify(data);
+    document.getElementById('transcription').value = text;
+    document.getElementById('sendBtn').disabled = false;
+    setStatus('success', '✓ Transcription OK — relire et corriger si besoin');
+  } catch(e) {
+    setStatus('error', `⚠️ Erreur transcription : ${e.message}`);
+    document.getElementById('sendBtn').disabled = false;
+  }
+}
+
+// ── LABELS ──
+function getLabels() {
+  if (settings.labels) return settings.labels.split(',').map(l => l.trim()).filter(Boolean);
+  return DEFAULT_LABELS;
+}
+
+function renderLabelChips() {
+  const container = document.getElementById('labelChips');
+  const labels = getLabels();
+  container.innerHTML = '';
+  labels.forEach(lbl => {
+    const chip = document.createElement('div');
+    chip.className = 'chip' + (selectedLabel === lbl ? ' selected' : '');
+    chip.textContent = lbl;
+    chip.onclick = () => {
+      selectedLabel = selectedLabel === lbl ? null : lbl;
+      renderLabelChips();
+    };
+    container.appendChild(chip);
+  });
+}
+
+// ── SEND MAIL ──
+async function sendMail() {
+  const text = document.getElementById('transcription').value.trim();
+  if (!text) { setStatus('error', '⚠️ Rien à envoyer !'); return; }
+
+  const { sgKey, sgFrom, sgTo } = settings;
+  if (!sgKey || !sgFrom || !sgTo) {
+    setStatus('error', '⚠️ Configurer SendGrid dans les réglages');
+    return;
+  }
+
+  const label = selectedLabel || '—';
+  const now = new Date();
+  const dateStr = now.toLocaleDateString('fr-FR', { weekday:'long', day:'numeric', month:'long', year:'numeric', hour:'2-digit', minute:'2-digit' });
+
+  setStatus('loading', '<span class="spinner"></span>Envoi en cours…');
+  document.getElementById('sendBtn').disabled = true;
+
+  const body = `
+<div style="font-family:'Helvetica Neue',sans-serif;max-width:600px;margin:0 auto;background:#f8f8f8;padding:24px;border-radius:12px;">
+  <div style="background:#e8ff57;padding:16px 24px;border-radius:8px;margin-bottom:20px;">
+    <h1 style="margin:0;font-size:22px;color:#0a0a0f;">🎙 VoiceNote</h1>
+    <p style="margin:4px 0 0;font-size:13px;color:#333;">${dateStr}</p>
+  </div>
+  <div style="background:#fff;padding:20px 24px;border-radius:8px;margin-bottom:16px;">
+    <span style="display:inline-block;background:#e8ff57;color:#0a0a0f;padding:3px 12px;border-radius:100px;font-size:12px;font-weight:700;margin-bottom:16px;">${label}</span>
+    <p style="font-size:16px;line-height:1.7;color:#111;margin:0;">${text.replace(/\n/g,'<br>')}</p>
+  </div>
+  <p style="font-size:11px;color:#999;text-align:center;margin:0;">Envoyé depuis VoiceNote</p>
+</div>`;
+
+  try {
+    const res = await fetch('https://api.sendgrid.com/v3/mail/send', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${sgKey}`
+      },
+      body: JSON.stringify({
+        personalizations: [{ to: [{ email: sgTo }] }],
+        from: { email: sgFrom },
+        subject: `🎙 [${label}] VoiceNote — ${now.toLocaleDateString('fr-FR')}`,
+        content: [{ type: 'text/html', value: body }]
+      })
+    });
+
+    if (res.status === 202) {
+      // Save to history
+      saveToHistory(text, label);
+      setStatus('success', '✓ Mail envoyé avec succès !');
+      setTimeout(() => { clearForm(); }, 1800);
+    } else {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.errors?.[0]?.message || `HTTP ${res.status}`);
+    }
+  } catch(e) {
+    setStatus('error', `⚠️ Erreur envoi : ${e.message}`);
+    document.getElementById('sendBtn').disabled = false;
+  }
+}
+
+function saveToHistory(text, label) {
+  const entry = {
+    id: Date.now(),
+    text,
+    label,
+    date: new Date().toISOString(),
+    sent: true
+  };
+  history.unshift(entry);
+  localStorage.setItem('vn_history', JSON.stringify(history));
+}
+
+function clearForm() {
+  document.getElementById('transcription').value = '';
+  document.getElementById('timer').textContent = '00:00';
+  selectedLabel = null;
+  renderLabelChips();
+  setStatus('default', '–');
+  document.getElementById('sendBtn').disabled = true;
+}
+
+// ── STATUS ──
+function setStatus(type, msg) {
+  const bar = document.getElementById('statusBar');
+  bar.className = 'status-bar ' + (type !== 'default' ? type : '');
+  bar.innerHTML = msg;
+}
+
+// ── HISTORY ──
+function renderHistory() {
+  const list = document.getElementById('historyList');
+  const filter = document.getElementById('historyFilter');
+  const badge = document.getElementById('countBadge');
+
+  // Collect all labels from history
+  const allLabels = ['all', ...new Set(history.map(e => e.label).filter(l => l && l !== '—'))];
+
+  filter.innerHTML = allLabels.map(l => `
+    <div class="filter-chip ${activeFilter===l?'active':''}" onclick="setFilter('${l}')">
+      ${l === 'all' ? '🗂 Tout' : l}
+    </div>`).join('');
+
+  const filtered = activeFilter === 'all' ? history : history.filter(e => e.label === activeFilter);
+  badge.textContent = filtered.length;
+
+  if (!filtered.length) {
+    list.innerHTML = `<div class="empty-state">
+      <div class="emoji">🎙</div>
+      <p>Aucune note pour l'instant.<br>Enregistre ta première pensée !</p>
+    </div>`;
+    return;
+  }
+
+  list.innerHTML = filtered.map(entry => {
+    const d = new Date(entry.date);
+    const dateStr = d.toLocaleDateString('fr-FR',{day:'2-digit',month:'short'}) + ' ' + d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
+    return `<div class="note-card">
+      <div class="note-card-header">
+        ${entry.sent ? '<span class="sent-dot" title="Envoyé"></span>' : ''}
+        <span class="note-chip">${entry.label || '—'}</span>
+        <span class="note-date">${dateStr}</span>
+      </div>
+      <div class="note-text">${entry.text}</div>
+      <div class="note-actions">
+        <button class="note-btn" onclick="resendNote(${entry.id})">↩ Renvoyer</button>
+        <button class="note-btn" onclick="copyNote(${entry.id})">📋 Copier</button>
+        <button class="note-btn danger" onclick="deleteNote(${entry.id})">🗑 Suppr.</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function setFilter(f) {
+  activeFilter = f;
+  renderHistory();
+}
+
+function deleteNote(id) {
+  history = history.filter(e => e.id !== id);
+  localStorage.setItem('vn_history', JSON.stringify(history));
+  renderHistory();
+}
+
+function copyNote(id) {
+  const e = history.find(e => e.id === id);
+  if (e) navigator.clipboard.writeText(e.text).then(() => alert('Copié !'));
+}
+
+function resendNote(id) {
+  const e = history.find(en => en.id === id);
+  if (!e) return;
+  document.getElementById('transcription').value = e.text;
+  selectedLabel = e.label;
+  renderLabelChips();
+  document.getElementById('sendBtn').disabled = false;
+  setStatus('default', '–');
+  switchTab('record');
+}
+
+// ── SETTINGS ──
+function openSettings() {
+  document.getElementById('overlay').classList.add('open');
+  loadSettingsForm();
+}
+function closeSettings() {
+  document.getElementById('overlay').classList.remove('open');
+}
+function overlayClick(e) {
+  if (e.target === document.getElementById('overlay')) closeSettings();
+}
+
+function loadSettingsForm() {
+  document.getElementById('s-transcription-url').value = settings.transcriptionUrl || '';
+  document.getElementById('s-transcription-key').value = settings.transcriptionKey || '';
+  document.getElementById('s-sg-key').value = settings.sgKey || '';
+  document.getElementById('s-sg-from').value = settings.sgFrom || '';
+  document.getElementById('s-sg-to').value = settings.sgTo || '';
+  document.getElementById('s-labels').value = settings.labels || DEFAULT_LABELS.join(', ');
+}
+
+function saveSettings() {
+  settings = {
+    transcriptionUrl: document.getElementById('s-transcription-url').value.trim(),
+    transcriptionKey: document.getElementById('s-transcription-key').value.trim(),
+    sgKey: document.getElementById('s-sg-key').value.trim(),
+    sgFrom: document.getElementById('s-sg-from').value.trim(),
+    sgTo: document.getElementById('s-sg-to').value.trim(),
+    labels: document.getElementById('s-labels').value.trim()
+  };
+  localStorage.setItem('vn_settings', JSON.stringify(settings));
+  renderLabelChips();
+  closeSettings();
+  setStatus('success', '✓ Réglages sauvegardés');
+  setTimeout(() => setStatus('default', '–'), 2000);
+}
+
+init();
+</script>
+</body>
+</html>
